@@ -1,0 +1,74 @@
+---
+title: "industry-age-shiny" 
+author: "Charles Asiedu"
+date: "2026-02-25"
+output: html_document
+runtime: shiny
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+pacman::p_load(tidyverse, readxl, stringr, shiny, knitr, scales)
+```
+
+## Introduction
+
+This R Markdown document is made interactive using Shiny to explore employment by detailed industry and age using BLS CPS Table 18b.
+
+```{r load-data, include=FALSE}
+raw <- read_excel("Data/cpsaat18b.xlsx", skip = 4) %>%
+  rename(industry = 1)
+
+industry_age <- raw %>%
+  select(-`Median age`) %>%        
+  filter(!is.na(industry)) %>%
+  pivot_longer(
+    cols = -industry,
+    names_to = "age_group",
+    values_to = "employment"
+  ) %>%
+  mutate(
+    employment = as.numeric(employment)
+  )
+```
+
+## Top Industries for Each Age Group
+
+Pick an age group and show the top industries by employment.
+
+```{r top industries, echo=FALSE}
+inputPanel(
+
+  selectInput("age_choice", label = "Age group:",
+              choices = sort(unique(industry_age$age_group)),
+              selected = sort(unique(industry_age$age_group))[1]),
+
+  sliderInput("top_n",
+              label = "Number of industries:",
+              min = 5,
+              max = 30,
+              value = 15,
+              sep = "")
+)
+
+renderPlot({
+  industry_age %>%
+    filter(age_group == input$age_choice) %>%
+    group_by(industry) %>%
+    summarise(employment = sum(employment), .groups = "drop") %>%
+    slice_max(employment, n = input$top_n) %>%
+    ggplot(aes(x = reorder(industry, employment), y = employment)) +
+    geom_col() +
+    coord_flip() +
+    labs(
+      title = paste("Employment by industry —", input$age_choice),
+      subtitle = paste0("Top ", input$top_n, " industries."),
+      y = "Employment (thousands)",
+      x = "",
+      caption = "Source: BLS CPS Table 18b"
+    ) +
+    scale_y_continuous(labels = comma) +
+    theme_minimal()
+})
+```
+
